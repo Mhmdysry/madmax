@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Build = preload("res://scripts/build.gd")
+const Effects = preload("res://scripts/effects.gd")
 const Track = preload("res://scripts/track.gd")
 
 static func create(parent: Node):
@@ -23,8 +24,24 @@ static func create(parent: Node):
 		node.scale = size
 		node.rotation.y = randf() * TAU
 		node.material_override = stone
+		if z < -1060.0 and z > -1390.0:
+			node.material_overlay = Effects.shader(Effects.CAUSTIC)
 		rock.add_child(node)
 		Build.solid(rock, size * 0.7, Vector3.ZERO)
+	for i in 60:
+		var sunk := MeshInstance3D.new()
+		sunk.mesh = mesh
+		sunk.scale = Vector3(randf_range(2, 4), 1.3, randf_range(2, 4))
+		sunk.position = Vector3(randf_range(-40, 40), -1.2, randf_range(-1340, -1110))
+		sunk.material_override = stone
+		sunk.material_overlay = Effects.shader(Effects.CAUSTIC)
+		parent.add_child(sunk)
+	for i in 8:
+		var z := -250.0 - i * 290.0
+		var x := Track.width(z) * (0.45 if i % 2 == 0 else -0.45)
+		var at := Vector3(x, Track.height(x, z), z)
+		Build.box(parent, Vector3(2.2, 1.2, 4), at + Vector3(0, 0.5, 0), Color(0.12, 0.08, 0.06))
+		Effects.fire(parent, at)
 	var end := -Track.LENGTH - 30.0
 	var iron := Color(0.2, 0.14, 0.11)
 	for side in [-1.0, 1.0]:

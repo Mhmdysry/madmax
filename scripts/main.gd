@@ -4,6 +4,7 @@ extends Node3D
 const Build = preload("res://scripts/build.gd")
 const World = preload("res://scripts/world.gd")
 const Track = preload("res://scripts/track.gd")
+const Effects = preload("res://scripts/effects.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Menu = preload("res://scripts/menu.gd")
 
@@ -34,7 +35,8 @@ func _ready():
 	add_child(sfx)
 	player = Build.make_car(self, Color(0.25, 0.3, 0.35), Vector3.ZERO)
 	add_dust(player)
-	var slots := [Vector3(-9, 0, 28), Vector3(9, 0, 34), Vector3(0, 0, 50)]
+	Effects.dress(player, Color(0.1, 0.5, 0.9))
+	var slots := [Vector3(-10, 0, 0), Vector3(10, 0, 0), Vector3(20, 0, 0)]
 	for i in slots.size():
 		add_rival(slots[i], 0.0, i)
 	camera = Camera3D.new()
@@ -64,6 +66,7 @@ func add_rival(pos: Vector3, yaw: float, i: int):
 	var car := Build.make_car(self, Color(0.45, 0.12, 0.08), pos)
 	car.rotation.y = yaw
 	add_dust(car)
+	Effects.dress(car, Color(0.8, 0.08, 0.04))
 	var boss := level == 3 and i == 0
 	if boss:
 		for part in car.get_children():
@@ -71,7 +74,7 @@ func add_rival(pos: Vector3, yaw: float, i: int):
 			part.position *= 1.6
 	var max_hp := 300.0 if boss else 100.0
 	rivals.append({"car": car, "hp": max_hp, "max_hp": max_hp, "speed": 0.0,
-		"top": 23.0 + level + i, "lane": (i - 1) * 6.0, "reach": 6.5 if boss else 4.6,
+		"top": 24.0 + level + i, "lane": pos.x, "reach": 6.5 if boss else 4.6,
 		"power": 2 + level + (3 if boss else 0), "reload": 4.0, "wait": 0.0, "dead": 0.0})
 
 func add_can(pos: Vector3):
@@ -82,35 +85,10 @@ func key(a: Key, b: Key = KEY_NONE) -> bool:
 	return Input.is_physical_key_pressed(a) or (b != KEY_NONE and Input.is_physical_key_pressed(b))
 
 func add_dust(car: Node3D):
-	var soft := GradientTexture2D.new()
-	soft.gradient = Gradient.new()
-	soft.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(1.0, 0.5)
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = soft
-	var quad := QuadMesh.new()
-	quad.material = m
-	var p := CPUParticles3D.new()
+	var p := Effects.puff(car, Color(0.82, 0.6, 0.4, 0.45), false)
 	p.name = "Dust"
-	p.mesh = quad
-	p.amount = 80
-	p.lifetime = 1.6
-	p.local_coords = false
 	p.position = Vector3(0, 0.4, 2.2)
 	p.direction = Vector3(0, 0.4, 1)
-	p.spread = 50.0
-	p.gravity = Vector3(0, 0.8, 0)
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 6.0
-	p.scale_amount_min = 2.0
-	p.scale_amount_max = 5.0
-	p.color = Color(0.82, 0.6, 0.4, 0.45)
-	car.add_child(p)
 
 # Drive flat, then sit the car on the dunes.
 func drive(car: CharacterBody3D, s: float):
@@ -133,6 +111,7 @@ func drive(car: CharacterBody3D, s: float):
 
 func explode(pos: Vector3):
 	sfx.fx("boom")
+	Effects.fire(self, pos, 6.0)
 	var blast := Build.box(self, Vector3(5, 5, 5), pos + Vector3(0, 2, 0), Color(1, 0.5, 0.05))
 	get_tree().create_timer(0.15).timeout.connect(blast.queue_free)
 
@@ -151,12 +130,13 @@ func damage(r: Dictionary, amount: float):
 		r.speed = 0.0
 		set_wrecked(r, true)
 
+# A wrecked rival restarts where it blew up, having lost the time.
 func respawn(r: Dictionary):
-	var z := minf(player.position.z + 60.0, 100.0)
-	r.car.position = Vector3(0, Track.height(0, z), z)
-	r.car.rotation.y = 0.0
 	r.hp = r.max_hp
 	set_wrecked(r, false)
+
+func place() -> int:
+	return 1 + rivals.filter(func(r): return r.car.position.z < player.position.z).size()
 
 func _physics_process(delta):
 	sfx.engine.stream_paused = state != "play" or over != ""
@@ -185,9 +165,9 @@ func show_hud():
 	if countdown > 0:
 		note = str(ceili(countdown))
 	elif race_time < 2.5:
-		note = "RUN FOR THE FORTRESS!"
-	hud.text = "Level %d/3   Fortress %d m\nHealth %d   Fuel %d\n%s" % [
-		level, maxi(0, int(Track.LENGTH + player.position.z)), ceili(health), int(fuel), note]
+		note = "RACE TO THE FORTRESS!"
+	hud.text = "Level %d/3   Fortress %d m   Place %d/%d\nHealth %d   Fuel %d\n%s" % [
+		level, maxi(0, int(Track.LENGTH + player.position.z)), place(), rivals.size() + 1, ceili(health), int(fuel), note]
 
 func play(delta):
 	race_time += delta
@@ -225,6 +205,8 @@ func play(delta):
 		over = "WRECKED. Press R to try again."
 	elif player.position.z <= -Track.LENGTH:
 		finish()
+	elif rivals.any(func(r): return r.car.position.z <= -Track.LENGTH):
+		over = "A RIVAL GOT THERE FIRST. Press R to try again."
 	elif fuel <= 0 and abs(speed) < 0.5:
 		over = "OUT OF FUEL. Press R to try again."
 
@@ -255,13 +237,14 @@ func race(r: Dictionary, delta: float):
 			respawn(r)
 		return
 	var car: CharacterBody3D = r.car
-	# Hunt a point just ahead of the player to cut them off.
-	var target := player.position + Vector3(r.lane, 0, -12)
-	car.rotation.y = rotate_toward(car.rotation.y, atan2(car.position.x - target.x, car.position.z - target.z), 2.2 * delta)
+	# Race down their own lane, swerving to ram when close.
+	var half := Track.width(car.position.z - 25.0) * 0.35
+	var x := clampf(r.lane, -half, half)
+	if car.position.distance_to(player.position) < 18.0:
+		x = player.position.x
+	car.rotation.y = rotate_toward(car.rotation.y, atan2(car.position.x - x, 25.0), 2.2 * delta)
 	var behind := car.position.z - player.position.z
-	if behind > 130.0:
-		respawn(r)
-	r.speed = move_toward(r.speed, r.top + clampf(behind * 0.2, -6.0, 8.0), 22.0 * delta)
+	r.speed = move_toward(r.speed, r.top + clampf(behind * 0.08, -4.0, 6.0), 22.0 * delta)
 	drive(car, r.speed)
 
 	var to := player.position - car.position
