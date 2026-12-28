@@ -1,21 +1,28 @@
 # Rust Run
 
-A small open-desert car-combat game made with Godot 4.8.
+A desert car-combat game. Hunt down the gangs, keep your fuel up and beat the boss truck.
 
-## Files
-- `project.godot`: settings
-- `main.tscn`: the starting scene
-- `scripts/build.gd`: shapes and cars
-- `scripts/world.gd`: sky, ground and rocks
-- `scripts/main.gd`: driving, fuel, combat and screen text
-- `export_presets.cfg`: Linux and Windows build settings
-- `.github/workflows/build.yml`: automatic build on GitHub
+## Features
+- Open desert with rocks, wrecks, cactus and gang camps
+- Three levels, with a boss on the last one
+- Enemies that chase, ram and shoot
+- Start menu, pause and an opening camera shot
+- Sounds made in code
 
-## Milestones
-- [ ] 1. Runs on your laptop. Checkpoint: you can drive, shoot and restart.
-- [ ] 2. On GitHub. Checkpoint: you see these files on the website.
-- [ ] 3. Automatic build. Checkpoint: green tick in the Actions tab.
-- [ ] 4. Download and play. Checkpoint: the built game starts.
-- [ ] 5. Real car models (Kenney Car Kit).
-- [ ] 6. Engine, shot and crash sounds.
-- [ ] 7. Start menu, then gangs that shoot back.
+## Download and play (Windows)
+Open **Releases** on this page, download the Windows zip, extract it and run `rust-run.exe`.
+
+## Controls
+| Key | Action |
+|---|---|
+| Arrows or W A S D | Drive |
+| Space | Boost |
+| F | Shoot |
+| Esc | Pause |
+| R | Restart level |
+| Enter | Skip the opening, or go to the next level |
+
+## Credits
+- Made with [Godot Engine](https://godotengine.org)
+- Car models: [Kenney Car Kit](https://kenney.nl/assets/car-kit) (CC0, free to use)
+- Code written with the help of Claude
