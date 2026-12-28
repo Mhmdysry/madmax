@@ -6,6 +6,10 @@ const CAMPS := [Vector3(150, 0, -150), Vector3(-180, 0, -60), Vector3(60, 0, 190
 const Build = preload("res://scripts/build.gd")
 const World = preload("res://scripts/world.gd")
 
+const Sound = preload("res://scripts/sound.gd")
+const Scenery = preload("res://scripts/scenery.gd")
+
+var sfx: Node
 var player: CharacterBody3D
 var camera: Camera3D
 var hud: Label
@@ -20,6 +24,9 @@ var over := ""
 func _ready():
 	randomize()
 	World.create(self, HALF, CAMPS)
+	Scenery.create(self, CAMPS)
+	sfx = Sound.new()
+	add_child(sfx)
 	player = Build.make_car(self, Color(0.25, 0.3, 0.35), Vector3.ZERO)
 	camera = Camera3D.new()
 	camera.far = 600.0
@@ -29,7 +36,7 @@ func _ready():
 		Build.box(self, Vector3(1, 25, 1), camp + Vector3(0, 12, 0), Color(0.8, 0.05, 0.05))
 		for i in 3:
 			var car = Build.make_car(self, Color(0.45, 0.12, 0.08), camp + Vector3(i * 8 - 8, 0, 8))
-			enemies.append({"car": car, "hp": 100.0, "wait": 0.0, "home": car.position})
+			enemies.append({"car": car, "hp": 100.0, "wait": 0.0, "reload": 2.0, "home": car.position})
 	for i in 35:
 		add_can(Vector3(randf_range(-270, 270), 0, randf_range(-270, 270)))
 	add_can(Vector3(0, 0, -30))
@@ -57,6 +64,9 @@ func damage(e: Dictionary, amount: float):
 	e.hp -= amount
 	if e.hp <= 0:
 		add_can(e.car.position)
+		sfx.fx("boom")
+		var blast := Build.box(self, Vector3(5, 5, 5), e.car.position + Vector3(0, 2, 0), Color(1, 0.5, 0.05))
+		get_tree().create_timer(0.15).timeout.connect(blast.queue_free)
 		e.car.queue_free()
 		enemies.erase(e)
 
@@ -66,6 +76,8 @@ func _physics_process(delta):
 		return
 	if over == "":
 		play(delta)
+	sfx.engine.pitch_scale = 0.8 + abs(speed) / 30.0
+	sfx.engine.stream_paused = over != ""
 	var back := player.global_transform.basis.z
 	camera.position = camera.position.lerp(player.position + back * 12 + Vector3(0, 6, 0), min(1.0, 6 * delta))
 	camera.look_at(player.position + Vector3(0, 1.5, 0))
@@ -101,17 +113,20 @@ func play(delta):
 		if Vector2(can.position.x - player.position.x, can.position.z - player.position.z).length() < 3.5:
 			fuel = min(100.0, fuel + 30)
 			cans.erase(can)
+			sfx.fx("pickup")
 			can.queue_free()
 
 	shot_wait -= delta
 	if key(KEY_F) and shot_wait <= 0:
 		shot_wait = 0.3
+		sfx.fx("shot")
 		var forward := -player.global_transform.basis.z
 		var flash := Build.box(player, Vector3(0.15, 0.15, 40), Vector3(0, 1.5, -22), Color(1, 0.95, 0.3))
 		get_tree().create_timer(0.06).timeout.connect(flash.queue_free)
 		for e in enemies.duplicate():
 			var to: Vector3 = e.car.position - player.position
 			if to.length() < 45 and forward.dot(to.normalized()) > 0.97:
+				sfx.fx("hit")
 				damage(e, 20)
 				break
 
@@ -122,9 +137,14 @@ func play(delta):
 		if chasing or to.length() > 5:
 			car.rotation.y = rotate_toward(car.rotation.y, atan2(-to.x, -to.z), 1.4 * delta)
 			drive(car, 18.0 if chasing else 8.0)
+		e.reload -= delta
+		if chasing and e.reload <= 0 and car.position.distance_to(player.position) < 35:
+			e.reload = randf_range(1.5, 2.5)
+			enemy_shoot(car)
 		e.wait -= delta
 		if car.position.distance_to(player.position) < 4.6 and e.wait <= 0:
 			e.wait = 1.0
+			sfx.fx("hit")
 			if abs(speed) > 18:
 				health -= 4
 				speed *= 0.5
@@ -138,3 +158,19 @@ func play(delta):
 		over = "THE DESERT IS YOURS. Press R to play again."
 	elif fuel <= 0 and abs(speed) < 0.5:
 		over = "OUT OF FUEL. Press R to try again."
+
+func enemy_shoot(car: CharacterBody3D):
+	var from := car.position + Vector3(0, 1.5, 0)
+	var to := player.position + Vector3(0, 1.0, 0)
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [car.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or hit.collider != player:
+		return
+	sfx.fx("enemy")
+	if randf() < 0.6:
+		health -= 3
+	else:
+		to += Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	var tracer := Build.box(self, Vector3(0.12, 0.12, from.distance_to(to)), (from + to) / 2, Color(1, 0.3, 0.1))
+	tracer.look_at(to)
+	get_tree().create_timer(0.08).timeout.connect(tracer.queue_free)
