@@ -1,0 +1,30 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get Godot
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/4.8-stable
+          curl -fsSL -o /tmp/godot.zip $B/Godot_v4.8-stable_linux.x86_64.zip
+          curl -fsSL -o /tmp/templates.zip $B/Godot_v4.8-stable_export_templates.tpz
+          unzip -q /tmp/godot.zip -d /tmp
+          sudo mv /tmp/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          T=~/.local/share/godot/export_templates/4.8.stable
+          mkdir -p $T && unzip -q -j /tmp/templates.zip -d $T
+      - name: Check the scripts
+        run: |
+          godot --headless --import
+          godot --headless --quit-after 120 2>&1 | tee /tmp/log.txt
+          ! grep -q "SCRIPT ERROR" /tmp/log.txt
+      - name: Build
+        run: |
+          mkdir -p out/linux out/windows
+          godot --headless --export-release "Linux" out/linux/rust-run.x86_64
+          godot --headless --export-release "Windows" out/windows/rust-run.exe
+      - uses: actions/upload-artifact@v6
+        with: { name: rust-run-linux, path: out/linux, if-no-files-found: error }
+      - uses: actions/upload-artifact@v6
+        with: { name: rust-run-windows, path: out/windows, if-no-files-found: error }
